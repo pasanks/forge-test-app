@@ -6,7 +6,7 @@
     {{-- Stats --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
         <div class="bg-white rounded-lg border border-gray-200 p-4">
-            <p class="text-sm text-gray-500">Total</p>
+            <p class="text-sm text-gray-500">Total edited</p>
             <p class="text-2xl font-bold text-gray-900">{{ $stats['total'] }}</p>
         </div>
         <div class="bg-white rounded-lg border border-yellow-200 p-4">

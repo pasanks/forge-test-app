@@ -244,14 +244,45 @@ php artisan tinker
 
 ---
 
+## Reproducing: Security Rule 404 on Octane sites
+
+This app includes [Laravel Telescope](https://laravel.com/docs/telescope) (mounted at `/telescope`) and [Laravel Octane](https://laravel.com/docs/octane) (configured for Swoole) specifically to reproduce a reported Forge bug:
+
+> After converting a site from PHP-FPM to Octane/Swoole, adding a Forge **Security Rule** (Basic Auth) on a path like `/telescope` prompts for credentials, but submitting valid credentials returns a **404** instead of the page. Removing the Security Rule makes the route work again.
+
+The suspected cause is that Forge's generated `protected_site-{ruleId}.conf` for the path still falls back to the PHP-FPM `try_files $uri $uri/ /index.php?$query_string;` pattern instead of proxying to `@octane`, so requests to the protected path never reach the Octane server.
+
+### Steps to reproduce on a real Forge server
+
+1. Create/point a Forge site at this repository (branch `main`) with **Application Type** set to **Octane** and **Application Server** set to **Swoole**.
+2. Deploy the site using `forge-deploy.sh`, then confirm `/telescope` loads normally (no Security Rule yet).
+3. In Forge, go to the site's **Security Rules** tab and add a rule protecting the path `/telescope` with Basic Auth (a username/password).
+4. Visit `/telescope` again. You should get the Basic Auth prompt; enter the credentials you just set.
+5. Expected: the Telescope dashboard loads. Actual (the bug): a **404** is returned.
+6. To confirm the root cause on the server, inspect the generated config:
+
+   ```bash
+   cat /etc/nginx/forge-conf/your-domain.com/server/protected_site-*.conf
+   ```
+
+   Look for a `try_files $uri $uri/ /index.php?$query_string;` line — on an Octane site this location should instead route unmatched requests to `@octane`, matching the rest of the site's Nginx config.
+7. Removing the Security Rule (or manually editing the generated `.conf` to proxy to `@octane` instead of `try_files ... /index.php`) restores normal access, confirming the fallback is the cause.
+
+Because this app has no user authentication, Telescope's `viewTelescope` gate is left open (`app/Providers/TelescopeServiceProvider.php`) so the only thing standing between a request and the dashboard is Forge's Nginx/Security Rule configuration — keeping the repro isolated to the routing issue.
+
 ## Project Structure
 
 ```
 ├── app/
 │   ├── Http/Controllers/
 │   │   └── TaskController.php    # CRUD + toggle status
-│   └── Models/
-│       └── Task.php              # Task model
+│   ├── Models/
+│   │   └── Task.php              # Task model
+│   └── Providers/
+│       └── TelescopeServiceProvider.php  # Telescope config (gate left open, no app auth)
+├── config/
+│   ├── octane.php                # Octane/Swoole config
+│   └── telescope.php             # Telescope config (mounted at /telescope)
 ├── database/
 │   ├── migrations/               # Database schema
 │   └── seeders/

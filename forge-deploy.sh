@@ -16,4 +16,8 @@ php artisan view:cache
 
 php artisan queue:restart
 
+if php artisan | grep -q "octane:reload"; then
+    php artisan octane:reload
+fi
+
 echo "Deployment complete."
